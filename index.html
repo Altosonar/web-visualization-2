@@ -242,6 +242,9 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            background-color: rgba(255, 255, 255, 0.8);
+            padding: 5px 10px;
+            border-radius: 4px;
         }
         
         .legend-color {
@@ -256,6 +259,45 @@
         
         .after-color {
             background-color: #e74c3c;
+        }
+        
+        .original-line-color {
+            background-color: #2c3e50;
+        }
+        
+        .animation-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+        }
+        
+        .animation-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .animation-btn:hover {
+            background-color: #2980b9;
+        }
+        
+        .animation-btn.pause {
+            background-color: #e74c3c;
+        }
+        
+        .animation-btn.pause:hover {
+            background-color: #c0392b;
         }
         
         .calculation-results {
@@ -371,6 +413,21 @@
             border: 1px dashed #dce1e6;
         }
         
+        .progress-bar {
+            height: 5px;
+            background-color: #ecf0f1;
+            border-radius: 3px;
+            margin-top: 15px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background-color: #3498db;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
         @media (max-width: 768px) {
             body {
                 padding: 15px;
@@ -391,6 +448,11 @@
             .viz-container {
                 height: 400px;
             }
+            
+            .animation-controls {
+                top: 10px;
+                right: 10px;
+            }
         }
     </style>
 </head>
@@ -398,7 +460,7 @@
     <div class="container">
         <header>
             <h1><i class="fas fa-ruler-combined"></i> Waistband Shrinkage Visualizer</h1>
-            <p class="subtitle">Visualize before/after shrinkage for waistbands based on fabric type and shrinkage percentages. Adjust parameters to see real-time changes.</p>
+            <p class="subtitle">Visualize before/after shrinkage for waistbands with animated transitions. Watch the waistband gradually shrink or stretch in real-time.</p>
         </header>
         
         <div class="panel">
@@ -479,6 +541,14 @@
                         <span class="slider-value" id="length-value">-3%</span>
                     </div>
                 </div>
+                
+                <div class="control-group">
+                    <label class="control-label">Animation Speed</label>
+                    <div class="slider-container">
+                        <input type="range" id="animation-speed" min="1" max="10" step="1" value="5">
+                        <span class="slider-value" id="speed-value">Medium</span>
+                    </div>
+                </div>
             </div>
             
             <button class="button" id="update-viz">
@@ -492,6 +562,16 @@
         
         <div class="viz-container">
             <div class="waistband-title" id="viz-title">Straight Waistband</div>
+            
+            <div class="animation-controls">
+                <button class="animation-btn" id="play-animation">
+                    <i class="fas fa-play"></i> Animate
+                </button>
+                <button class="animation-btn pause" id="pause-animation" style="display: none;">
+                    <i class="fas fa-pause"></i> Pause
+                </button>
+            </div>
+            
             <svg id="waistband-svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
                 <!-- Waistband visualization will be drawn here -->
             </svg>
@@ -499,12 +579,20 @@
             <div class="legends">
                 <div class="legend-item">
                     <div class="legend-color before-color"></div>
-                    <span>Before (Original Waistband)</span>
+                    <span>Original Pattern</span>
                 </div>
                 <div class="legend-item">
                     <div class="legend-color after-color"></div>
-                    <span>After (Adjusted Waistband)</span>
+                    <span>Shrinking Pattern</span>
                 </div>
+                <div class="legend-item">
+                    <div class="legend-color original-line-color"></div>
+                    <span>Original Outline</span>
+                </div>
+            </div>
+            
+            <div class="progress-bar">
+                <div class="progress-fill" id="animation-progress"></div>
             </div>
         </div>
         
@@ -550,7 +638,7 @@
                 <li>Toggle shrinkage/stretch on/off as needed.</li>
                 <li>Select a fabric type or choose "Custom Values" to manually set shrinkage percentages.</li>
                 <li>Adjust the widthwise and lengthwise shrinkage sliders (negative values for shrinkage, positive for stretch).</li>
-                <li>View the before (blue) and after (red) waistbands in the visualization.</li>
+                <li>Click "Animate" to watch the waistband gradually shrink/stretch with the original outline remaining visible.</li>
                 <li>Check the calculation results to see the exact adjusted measurements.</li>
             </ol>
             <p><strong>Key Formula:</strong> The adjusted waistband is calculated using W_adj = W_b × k, where k = 1 + (Shrinkage% / 100). For example, -5% shrinkage gives k = 0.95.</p>
@@ -571,10 +659,15 @@
         const widthShrinkageValue = document.getElementById('width-value');
         const lengthShrinkageSlider = document.getElementById('length-shrinkage');
         const lengthShrinkageValue = document.getElementById('length-value');
+        const animationSpeedSlider = document.getElementById('animation-speed');
+        const speedValue = document.getElementById('speed-value');
         const updateVizButton = document.getElementById('update-viz');
         const resetButton = document.getElementById('reset-values');
         const waistbandSvg = document.getElementById('waistband-svg');
         const vizTitle = document.getElementById('viz-title');
+        const playAnimationBtn = document.getElementById('play-animation');
+        const pauseAnimationBtn = document.getElementById('pause-animation');
+        const animationProgress = document.getElementById('animation-progress');
         
         // Results elements
         const originalWaistElement = document.getElementById('original-waist');
@@ -589,6 +682,10 @@
         let shrinkageEnabled = true;
         let widthShrinkagePercent = -5;
         let lengthShrinkagePercent = -3;
+        let animationSpeed = 5;
+        let isAnimating = false;
+        let animationFrameId = null;
+        let animationStartTime = null;
         
         // Initialize the application
         function init() {
@@ -598,13 +695,17 @@
             fabricTypeSelect.addEventListener('change', handleFabricTypeChange);
             widthShrinkageSlider.addEventListener('input', updateWidthShrinkageValue);
             lengthShrinkageSlider.addEventListener('input', updateLengthShrinkageValue);
+            animationSpeedSlider.addEventListener('input', updateAnimationSpeed);
             updateVizButton.addEventListener('click', updateVisualization);
             resetButton.addEventListener('click', resetToDefaults);
+            playAnimationBtn.addEventListener('click', startAnimation);
+            pauseAnimationBtn.addEventListener('click', pauseAnimation);
             
             // Initial updates
             handleWaistbandTypeChange();
             updateWidthShrinkageValue();
             updateLengthShrinkageValue();
+            updateAnimationSpeed();
             updateVisualization();
         }
         
@@ -665,6 +766,13 @@
                 (kLength < 1 ? 'shrinkage-factor' : 'stretch-factor');
         }
         
+        // Update animation speed
+        function updateAnimationSpeed() {
+            animationSpeed = parseInt(animationSpeedSlider.value);
+            const speedLabels = ['Very Slow', 'Slow', 'Medium', 'Fast', 'Very Fast'];
+            speedValue.textContent = speedLabels[Math.min(animationSpeed - 1, 4)];
+        }
+        
         // Calculate adjusted measurements
         function calculateAdjustedMeasurements() {
             const waist = parseFloat(waistMeasurementInput.value);
@@ -694,9 +802,79 @@
             };
         }
         
-        // Draw straight waistband
-        function drawStraightWaistband(measurements) {
-            const { waist, height, adjustedWaist, adjustedHeight, kWidth, kLength } = measurements;
+        // Start animation
+        function startAnimation() {
+            if (isAnimating) return;
+            
+            isAnimating = true;
+            playAnimationBtn.style.display = 'none';
+            pauseAnimationBtn.style.display = 'flex';
+            
+            // Calculate duration based on speed (2-6 seconds)
+            const duration = 6000 - (animationSpeed * 500);
+            
+            // Clear any existing animation
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            
+            animationStartTime = Date.now();
+            
+            // Start animation loop
+            function animate() {
+                const elapsed = Date.now() - animationStartTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // Update progress bar
+                animationProgress.style.width = `${progress * 100}%`;
+                
+                // Calculate current shrinkage factor based on progress
+                const currentWidthFactor = shrinkageEnabled ? 
+                    1 + (widthShrinkagePercent / 100) * progress : 1;
+                const currentLengthFactor = shrinkageEnabled ? 
+                    1 + (lengthShrinkagePercent / 100) * progress : 1;
+                
+                // Update visualization with current progress
+                updateVisualizationWithProgress(currentWidthFactor, currentLengthFactor, progress);
+                
+                if (progress < 1) {
+                    animationFrameId = requestAnimationFrame(animate);
+                } else {
+                    // Animation complete
+                    isAnimating = false;
+                    playAnimationBtn.style.display = 'flex';
+                    pauseAnimationBtn.style.display = 'none';
+                    animationProgress.style.width = '100%';
+                    
+                    // Show final state
+                    setTimeout(() => {
+                        if (!isAnimating) {
+                            animationProgress.style.width = '0%';
+                        }
+                    }, 1000);
+                }
+            }
+            
+            animationFrameId = requestAnimationFrame(animate);
+        }
+        
+        // Pause animation
+        function pauseAnimation() {
+            if (!isAnimating) return;
+            
+            isAnimating = false;
+            playAnimationBtn.style.display = 'flex';
+            pauseAnimationBtn.style.display = 'none';
+            
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+        }
+        
+        // Draw straight waistband with animation progress
+        function drawStraightWaistband(measurements, progress = 1, widthFactor = 1, lengthFactor = 1) {
+            const { waist, height } = measurements;
             
             // Clear SVG
             waistbandSvg.innerHTML = '';
@@ -713,62 +891,131 @@
             // Calculate dimensions in pixels
             const halfWaist = (waist / 2) * px;
             const bandHeight = height * px;
-            const adjHalfWaist = (adjustedWaist / 2) * px;
-            const adjBandHeight = adjustedHeight * px;
             
-            // Draw before waistband (original)
-            const beforeY = centerY - bandHeight - 20;
-            const beforePath = `M ${centerX - halfWaist} ${beforeY} 
+            // Current animated dimensions
+            const currentHalfWaist = halfWaist * widthFactor;
+            const currentBandHeight = bandHeight * lengthFactor;
+            
+            // Draw original outline (static, always visible)
+            const outlinePath = `M ${centerX - halfWaist} ${centerY - bandHeight/2} 
                                h ${halfWaist * 2} 
                                v ${bandHeight} 
                                h ${-halfWaist * 2} 
                                Z`;
             
-            const beforeElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            beforeElement.setAttribute('d', beforePath);
-            beforeElement.setAttribute('fill', '#3498db');
-            beforeElement.setAttribute('fill-opacity', '0.7');
-            beforeElement.setAttribute('stroke', '#2980b9');
-            beforeElement.setAttribute('stroke-width', '2');
-            waistbandSvg.appendChild(beforeElement);
+            const outlineElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            outlineElement.setAttribute('d', outlinePath);
+            outlineElement.setAttribute('fill', 'none');
+            outlineElement.setAttribute('stroke', '#2c3e50');
+            outlineElement.setAttribute('stroke-width', '2');
+            outlineElement.setAttribute('stroke-dasharray', '5,5');
+            outlineElement.setAttribute('opacity', '0.7');
+            waistbandSvg.appendChild(outlineElement);
             
-            // Draw after waistband (adjusted)
-            const afterY = centerY + 20;
-            const afterPath = `M ${centerX - adjHalfWaist} ${afterY} 
-                              h ${adjHalfWaist * 2} 
-                              v ${adjBandHeight} 
-                              h ${-adjHalfWaist * 2} 
-                              Z`;
+            // Draw animated shrinking waistband
+            const animatedPath = `M ${centerX - currentHalfWaist} ${centerY - currentBandHeight/2} 
+                                 h ${currentHalfWaist * 2} 
+                                 v ${currentBandHeight} 
+                                 h ${-currentHalfWaist * 2} 
+                                 Z`;
             
-            const afterElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            afterElement.setAttribute('d', afterPath);
-            afterElement.setAttribute('fill', '#e74c3c');
-            afterElement.setAttribute('fill-opacity', '0.7');
-            afterElement.setAttribute('stroke', '#c0392b');
-            afterElement.setAttribute('stroke-width', '2');
-            waistbandSvg.appendChild(afterElement);
+            const animatedElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            animatedElement.setAttribute('d', animatedPath);
+            animatedElement.setAttribute('fill', '#e74c3c');
+            animatedElement.setAttribute('fill-opacity', '0.7');
+            animatedElement.setAttribute('stroke', '#c0392b');
+            animatedElement.setAttribute('stroke-width', '2');
+            waistbandSvg.appendChild(animatedElement);
+            
+            // Draw original waistband (semi-transparent, for reference)
+            const originalPath = `M ${centerX - halfWaist} ${centerY - bandHeight/2} 
+                                 h ${halfWaist * 2} 
+                                 v ${bandHeight} 
+                                 h ${-halfWaist * 2} 
+                                 Z`;
+            
+            const originalElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            originalElement.setAttribute('d', originalPath);
+            originalElement.setAttribute('fill', '#3498db');
+            originalElement.setAttribute('fill-opacity', '0.3');
+            originalElement.setAttribute('stroke', '#2980b9');
+            originalElement.setAttribute('stroke-width', '1');
+            originalElement.setAttribute('stroke-dasharray', '3,3');
+            waistbandSvg.appendChild(originalElement);
             
             // Add labels
-            addLabel(centerX, beforeY - 10, `Before: ${waist.toFixed(1)}" × ${height.toFixed(1)}"`, '#2c3e50');
-            addLabel(centerX, afterY + adjBandHeight + 20, `After: ${adjustedWaist.toFixed(1)}" × ${adjustedHeight.toFixed(2)}"`, '#2c3e50');
+            const currentWaist = waist * widthFactor;
+            const currentHeight = height * lengthFactor;
             
-            // Add dimension lines
-            addDimensionLine(centerX - halfWaist - 20, beforeY, centerX - halfWaist - 20, beforeY + bandHeight, `${height.toFixed(1)}"`);
-            addDimensionLine(centerX - halfWaist, beforeY - 20, centerX + halfWaist, beforeY - 20, `${waist.toFixed(1)}"`);
+            addLabel(centerX, centerY - bandHeight/2 - 20, `Original: ${waist.toFixed(1)}" × ${height.toFixed(1)}"`, '#2c3e50');
             
-            if (shrinkageEnabled) {
-                addDimensionLine(centerX - adjHalfWaist - 20, afterY, centerX - adjHalfWaist - 20, afterY + adjBandHeight, `${adjustedHeight.toFixed(2)}"`);
-                addDimensionLine(centerX - adjHalfWaist, afterY + adjBandHeight + 20, centerX + adjHalfWaist, afterY + adjBandHeight + 20, `${adjustedWaist.toFixed(1)}"`);
+            if (progress < 1) {
+                addLabel(centerX, centerY + bandHeight/2 + 25, `Current: ${currentWaist.toFixed(1)}" × ${currentHeight.toFixed(2)}"`, '#e74c3c');
+                addLabel(centerX, svgHeight - 30, `Shrinking... ${Math.round(progress * 100)}% complete`, '#e74c3c');
+            } else {
+                addLabel(centerX, centerY + bandHeight/2 + 25, `Final: ${currentWaist.toFixed(1)}" × ${currentHeight.toFixed(2)}"`, '#e74c3c');
                 
-                // Add shrinkage indicator
-                const shrinkageText = `Shrinkage: Width ${widthShrinkagePercent}%, Length ${lengthShrinkagePercent}%`;
-                addLabel(centerX, svgHeight - 30, shrinkageText, '#e74c3c');
+                if (shrinkageEnabled) {
+                    const shrinkageText = `Shrinkage applied: Width ${widthShrinkagePercent}%, Length ${lengthShrinkagePercent}%`;
+                    addLabel(centerX, svgHeight - 30, shrinkageText, '#e74c3c');
+                }
+            }
+            
+            // Add dimension lines for original
+            addDimensionLine(centerX - halfWaist - 20, centerY - bandHeight/2, centerX - halfWaist - 20, centerY + bandHeight/2, `${height.toFixed(1)}"`);
+            addDimensionLine(centerX - halfWaist, centerY - bandHeight/2 - 20, centerX + halfWaist, centerY - bandHeight/2 - 20, `${waist.toFixed(1)}"`);
+            
+            // Add dimension lines for current (if different)
+            if (Math.abs(currentHalfWaist - halfWaist) > 5 || Math.abs(currentBandHeight - bandHeight) > 5) {
+                addDimensionLine(centerX - currentHalfWaist - 25, centerY - currentBandHeight/2, centerX - currentHalfWaist - 25, centerY + currentBandHeight/2, `${currentHeight.toFixed(2)}"`);
+                addDimensionLine(centerX - currentHalfWaist, centerY + currentBandHeight/2 + 20, centerX + currentHalfWaist, centerY + currentBandHeight/2 + 20, `${currentWaist.toFixed(1)}"`);
+            }
+            
+            // Add arrow showing shrinkage direction
+            if (shrinkageEnabled && progress > 0) {
+                const arrowX = centerX - halfWaist - 40;
+                const arrowY = centerY;
+                const arrowLength = 30;
+                
+                // Arrow line
+                const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                arrowLine.setAttribute('x1', arrowX);
+                arrowLine.setAttribute('y1', arrowY - arrowLength/2);
+                arrowLine.setAttribute('x2', arrowX);
+                arrowLine.setAttribute('y2', arrowY + arrowLength/2);
+                arrowLine.setAttribute('stroke', '#e74c3c');
+                arrowLine.setAttribute('stroke-width', '3');
+                arrowLine.setAttribute('marker-end', 'url(#arrowhead)');
+                waistbandSvg.appendChild(arrowLine);
+                
+                // Add arrowhead marker definition
+                if (!document.getElementById('arrow-marker')) {
+                    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+                    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+                    marker.setAttribute('id', 'arrowhead');
+                    marker.setAttribute('markerWidth', '10');
+                    marker.setAttribute('markerHeight', '7');
+                    marker.setAttribute('refX', '9');
+                    marker.setAttribute('refY', '3.5');
+                    marker.setAttribute('orient', 'auto');
+                    
+                    const arrowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    arrowPath.setAttribute('d', 'M0,0 L10,3.5 L0,7 Z');
+                    arrowPath.setAttribute('fill', '#e74c3c');
+                    
+                    marker.appendChild(arrowPath);
+                    defs.appendChild(marker);
+                    waistbandSvg.appendChild(defs);
+                }
+                
+                // Shrinkage label next to arrow
+                addLabel(arrowX - 30, arrowY, `${widthShrinkagePercent}%`, '#e74c3c');
             }
         }
         
-        // Draw curved waistband
-        function drawCurvedWaistband(measurements) {
-            const { waist, height, adjustedWaist, adjustedHeight, kWidth, kLength } = measurements;
+        // Draw curved waistband with animation progress
+        function drawCurvedWaistband(measurements, progress = 1, widthFactor = 1, lengthFactor = 1) {
+            const { waist, height } = measurements;
             const drop = parseFloat(curveDropInput.value);
             
             // Clear SVG
@@ -784,59 +1031,107 @@
             const px = 10;
             
             // Calculate original curved waistband parameters
-            // Formula: rI = D/2 + (W_b * 0.98)^2 / (8 * D)
-            const waistAdjusted = waist * 0.98; // Small adjustment for curvature formula
+            const waistAdjusted = waist * 0.98;
             const innerRadius = (drop / 2) + Math.pow(waistAdjusted, 2) / (8 * drop);
             const outerRadius = innerRadius + height;
             
-            // Calculate adjusted curved waistband parameters
-            const adjWaistAdjusted = adjustedWaist * 0.98;
-            const adjInnerRadius = (drop / 2) + Math.pow(adjWaistAdjusted, 2) / (8 * drop);
-            const adjOuterRadius = adjInnerRadius + adjustedHeight;
+            // Current animated parameters
+            const currentWaist = waist * widthFactor;
+            const currentWaistAdjusted = currentWaist * 0.98;
+            const currentInnerRadius = (drop / 2) + Math.pow(currentWaistAdjusted, 2) / (8 * drop);
+            const currentOuterRadius = currentInnerRadius + (height * lengthFactor);
             
             // Convert to pixels
             const rI = innerRadius * px;
             const rO = outerRadius * px;
-            const adjRI = adjInnerRadius * px;
-            const adjRO = adjOuterRadius * px;
+            const currentRI = currentInnerRadius * px;
+            const currentRO = currentOuterRadius * px;
             
             // Calculate angular span for the curved waistband (approx 180 degrees)
-            const angleSpan = Math.PI; // 180 degrees in radians
-            const startAngle = Math.PI * 1.5; // Starting from top
+            const angleSpan = Math.PI;
+            const startAngle = Math.PI * 1.5;
             
-            // Draw before waistband (original)
-            const beforePath = describeArc(centerX, centerY, rI, rO, startAngle, startAngle + angleSpan);
-            const beforeElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            beforeElement.setAttribute('d', beforePath);
-            beforeElement.setAttribute('fill', '#3498db');
-            beforeElement.setAttribute('fill-opacity', '0.7');
-            beforeElement.setAttribute('stroke', '#2980b9');
-            beforeElement.setAttribute('stroke-width', '2');
-            waistbandSvg.appendChild(beforeElement);
+            // Draw original outline (static, always visible)
+            const outlinePath = describeArc(centerX, centerY, rI, rO, startAngle, startAngle + angleSpan);
+            const outlineElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            outlineElement.setAttribute('d', outlinePath);
+            outlineElement.setAttribute('fill', 'none');
+            outlineElement.setAttribute('stroke', '#2c3e50');
+            outlineElement.setAttribute('stroke-width', '2');
+            outlineElement.setAttribute('stroke-dasharray', '5,5');
+            outlineElement.setAttribute('opacity', '0.7');
+            waistbandSvg.appendChild(outlineElement);
             
-            // Draw after waistband (adjusted) - slightly offset for visibility
-            const offsetY = 50;
-            const afterPath = describeArc(centerX, centerY + offsetY, adjRI, adjRO, startAngle, startAngle + angleSpan);
-            const afterElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            afterElement.setAttribute('d', afterPath);
-            afterElement.setAttribute('fill', '#e74c3c');
-            afterElement.setAttribute('fill-opacity', '0.7');
-            afterElement.setAttribute('stroke', '#c0392b');
-            afterElement.setAttribute('stroke-width', '2');
-            waistbandSvg.appendChild(afterElement);
+            // Draw animated shrinking waistband
+            const animatedPath = describeArc(centerX, centerY, currentRI, currentRO, startAngle, startAngle + angleSpan);
+            const animatedElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            animatedElement.setAttribute('d', animatedPath);
+            animatedElement.setAttribute('fill', '#e74c3c');
+            animatedElement.setAttribute('fill-opacity', '0.7');
+            animatedElement.setAttribute('stroke', '#c0392b');
+            animatedElement.setAttribute('stroke-width', '2');
+            waistbandSvg.appendChild(animatedElement);
+            
+            // Draw original waistband (semi-transparent, for reference)
+            const originalPath = describeArc(centerX, centerY, rI, rO, startAngle, startAngle + angleSpan);
+            const originalElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            originalElement.setAttribute('d', originalPath);
+            originalElement.setAttribute('fill', '#3498db');
+            originalElement.setAttribute('fill-opacity', '0.3');
+            originalElement.setAttribute('stroke', '#2980b9');
+            originalElement.setAttribute('stroke-width', '1');
+            originalElement.setAttribute('stroke-dasharray', '3,3');
+            waistbandSvg.appendChild(originalElement);
             
             // Add labels
-            addLabel(centerX, centerY - rO - 20, `Before: ${waist.toFixed(1)}" waist, ${drop}" drop`, '#2c3e50');
-            addLabel(centerX, centerY + offsetY + adjRO + 20, `After: ${adjustedWaist.toFixed(1)}" waist`, '#2c3e50');
+            addLabel(centerX, centerY - rO - 20, `Original: ${waist.toFixed(1)}" waist, ${drop}" drop`, '#2c3e50');
+            
+            if (progress < 1) {
+                addLabel(centerX, centerY + currentRO + 20, `Current: ${currentWaist.toFixed(1)}" waist`, '#e74c3c');
+                addLabel(centerX, svgHeight - 30, `Shrinking... ${Math.round(progress * 100)}% complete`, '#e74c3c');
+            } else {
+                addLabel(centerX, centerY + currentRO + 20, `Final: ${currentWaist.toFixed(1)}" waist`, '#e74c3c');
+                
+                if (shrinkageEnabled) {
+                    const shrinkageText = `Shrinkage applied: Width ${widthShrinkagePercent}%, Length ${lengthShrinkagePercent}%`;
+                    addLabel(centerX, svgHeight - 30, shrinkageText, '#e74c3c');
+                }
+            }
             
             // Add radius indicators
             addRadiusIndicator(centerX, centerY, rI, rO, "Original");
-            addRadiusIndicator(centerX, centerY + offsetY, adjRI, adjRO, "Adjusted");
             
-            if (shrinkageEnabled) {
-                // Add shrinkage indicator
-                const shrinkageText = `Shrinkage: Width ${widthShrinkagePercent}%, Length ${lengthShrinkagePercent}%`;
-                addLabel(centerX, svgHeight - 30, shrinkageText, '#e74c3c');
+            if (Math.abs(currentRI - rI) > 10 || Math.abs(currentRO - rO) > 10) {
+                addRadiusIndicator(centerX, centerY, currentRI, currentRO, "Current");
+            }
+            
+            // Add pulsing effect to show active shrinking
+            if (progress < 1) {
+                // Create a pulsing circle at the center
+                const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                pulse.setAttribute('cx', centerX);
+                pulse.setAttribute('cy', centerY);
+                pulse.setAttribute('r', 10);
+                pulse.setAttribute('fill', '#e74c3c');
+                pulse.setAttribute('opacity', '0.7');
+                
+                // Add animation
+                pulse.style.animation = `pulse ${1 + (10 - animationSpeed) * 0.2}s infinite`;
+                waistbandSvg.appendChild(pulse);
+                
+                // Add CSS for pulse animation
+                if (!document.getElementById('pulse-style')) {
+                    const style = document.createElement('style');
+                    style.id = 'pulse-style';
+                    style.textContent = `
+                        @keyframes pulse {
+                            0% { transform: scale(1); opacity: 0.7; }
+                            50% { transform: scale(1.2); opacity: 0.9; }
+                            100% { transform: scale(1); opacity: 0.7; }
+                        }
+                    `;
+                    document.head.appendChild(style);
+                }
             }
         }
         
@@ -971,19 +1266,38 @@
             addDimensionLine(startX, startY, endX, endY, label);
         }
         
-        // Update visualization
-        function updateVisualization() {
+        // Update visualization with progress (for animation)
+        function updateVisualizationWithProgress(widthFactor, lengthFactor, progress) {
             const measurements = calculateAdjustedMeasurements();
             
             if (isStraightMode) {
-                drawStraightWaistband(measurements);
+                drawStraightWaistband(measurements, progress, widthFactor, lengthFactor);
             } else {
-                drawCurvedWaistband(measurements);
+                drawCurvedWaistband(measurements, progress, widthFactor, lengthFactor);
+            }
+        }
+        
+        // Update visualization (static)
+        function updateVisualization() {
+            // Stop any running animation
+            pauseAnimation();
+            
+            const measurements = calculateAdjustedMeasurements();
+            const widthFactor = shrinkageEnabled ? 1 + (widthShrinkagePercent / 100) : 1;
+            const lengthFactor = shrinkageEnabled ? 1 + (lengthShrinkagePercent / 100) : 1;
+            
+            if (isStraightMode) {
+                drawStraightWaistband(measurements, 1, widthFactor, lengthFactor);
+            } else {
+                drawCurvedWaistband(measurements, 1, widthFactor, lengthFactor);
             }
         }
         
         // Reset to default values
         function resetToDefaults() {
+            // Stop any running animation
+            pauseAnimation();
+            
             waistbandTypeSelect.value = 'straight';
             waistMeasurementInput.value = '34';
             bandHeightInput.value = '1.5';
@@ -992,11 +1306,13 @@
             fabricTypeSelect.value = 'woven';
             widthShrinkageSlider.value = '-5';
             lengthShrinkageSlider.value = '-3';
+            animationSpeedSlider.value = '5';
             
             handleWaistbandTypeChange();
             handleShrinkageToggle();
             updateWidthShrinkageValue();
             updateLengthShrinkageValue();
+            updateAnimationSpeed();
             updateVisualization();
         }
         
